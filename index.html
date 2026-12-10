@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#163b63">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Belge Tara">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="styles.css">
+<title>Belge Tara</title>
+</head>
+<body>
+<header><div class="brand"><span class="brand-icon">▤</span><div><strong>Belge Tara</strong><small>Belgelerini kolayca PDF'ye dönüştür</small></div></div><span class="privacy">● Cihazında işlenir</span></header>
+<main>
+<section id="home" class="screen active">
+  <div class="hero"><div class="hero-symbol">▧</div><h1>Belge Tara</h1><p>Çok sayfalı evraklarını tara, düzenle ve tek PDF olarak kaydet.</p></div>
+  <label class="primary action" for="cameraInput"><span>＋</span><div><b>Yeni belge tara</b><small>Kamerayla sayfa ekle</small></div></label>
+  <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden>
+  <button id="pickInput" class="secondary action"><span>▣</span><div><b>Fotoğraflardan seç</b><small>Mevcut görüntüleri ekle</small></div></button>
+  <input id="galleryInput" type="file" accept="image/*" multiple hidden>
+  <div class="hint"><b>Nasıl çalışır?</b><p>Sayfaları sırayla çek. Uygulama görüntüleri iyileştirir ve hepsini tek PDF dosyasında birleştirir.</p></div>
+  <div class="section-title">Bu sürümde</div>
+  <div class="feature-grid"><div>✓ Çoklu sayfa</div><div>✓ PDF oluşturma</div><div>✓ Siyah-beyaz filtre</div><div>✓ Paylaşma ve kaydetme</div></div>
+</section>
+<section id="editor" class="screen">
+  <div class="editor-head"><button id="backBtn" class="text-btn">‹ Geri</button><b>Sayfaları düzenle</b><span id="pageCount">0 sayfa</span></div>
+  <div id="pages" class="pages"></div>
+  <div class="toolbar">
+    <button id="addMore" class="secondary">＋ Sayfa ekle</button>
+    <button id="makePdf" class="primary">PDF oluştur</button>
+  </div>
+  <p class="fineprint">Not: İlk prototipte otomatik görüntü iyileştirme uygulanır. Profesyonel belge kenarı algılama ve perspektif düzeltme bir sonraki geliştirme adımında tamamlanacaktır.</p>
+</section>
+<section id="done" class="screen">
+  <div class="done-icon">✓</div><h2>PDF hazır</h2><p id="pdfInfo">Belgen oluşturuldu.</p>
+  <button id="sharePdf" class="primary action">PDF'yi paylaş / Mail gönder</button>
+  <button id="downloadPdf" class="secondary action">PDF'yi indir</button>
+  <button id="newDoc" class="text-btn">Yeni belge tara</button>
+</section>
+</main>
+<div id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script src="app.js"></script>
+</body></html>
