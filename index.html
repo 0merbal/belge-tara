@@ -31,7 +31,7 @@
     <button id="addMore" class="secondary">＋ Sayfa ekle</button>
     <button id="makePdf" class="primary">PDF oluştur</button>
   </div>
-  <p class="fineprint">Not: İlk prototipte otomatik görüntü iyileştirme uygulanır. Otomatik düzeltme OpenCV ile cihazında yapılır. Kenarlar bulunamazsa tam fotoğraf korunur.</p>
+  <p class="fineprint">Otomatik kenar algılama bir öneridir. Sonucu kontrol edebilir, dört köşeyi elle taşıyarak belge sınırlarını kendin belirleyebilirsin.</p>
 </section>
 <section id="done" class="screen">
   <div class="done-icon">✓</div><h2>PDF hazır</h2><p id="pdfInfo">Belgen oluşturuldu.</p>
@@ -40,8 +40,16 @@
   <button id="newDoc" class="text-btn">Yeni belge tara</button>
 </section>
 </main>
+<div id="manualModal" class="modal" aria-hidden="true">
+  <div class="modal-panel">
+    <div class="modal-head"><button id="cancelManual" class="text-btn">İptal</button><b>Köşeleri ayarla</b><button id="resetManual" class="text-btn">Sıfırla</button></div>
+    <p class="manual-help">Mavi noktaları sürükleyerek belgenin dört köşesine yerleştir. Görüntüyü büyütüp küçültmeden köşeleri ayarlayabilirsin.</p>
+    <canvas id="manualCanvas" width="1000" height="1200" aria-label="Belge köşelerini ayarlama alanı"></canvas>
+    <div class="modal-actions"><button id="applyManual" class="primary">Düzeltmeyi uygula</button></div>
+  </div>
+</div>
 <div id="toast" role="status"></div>
 <script async src="https://docs.opencv.org/4.x/opencv.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=3"></script>
 </body></html>
