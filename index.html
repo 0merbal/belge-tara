@@ -20,9 +20,9 @@
   <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden>
   <button id="pickInput" class="secondary action"><span>▣</span><div><b>Fotoğraflardan seç</b><small>Mevcut görüntüleri ekle</small></div></button>
   <input id="galleryInput" type="file" accept="image/*" multiple hidden>
-  <div class="hint"><b>Nasıl çalışır?</b><p>Sayfaları sırayla çek. Uygulama görüntüleri iyileştirir ve hepsini tek PDF dosyasında birleştirir.</p></div>
+  <div class="hint"><b>Nasıl çalışır?</b><p>Yeni: Otomatik belge kenarı algılama ve perspektif düzeltme. Bulamazsa orijinal fotoğraf korunur.</p></div>
   <div class="section-title">Bu sürümde</div>
-  <div class="feature-grid"><div>✓ Çoklu sayfa</div><div>✓ PDF oluşturma</div><div>✓ Siyah-beyaz filtre</div><div>✓ Paylaşma ve kaydetme</div></div>
+  <div class="feature-grid"><div>✓ Çoklu sayfa</div><div>✓ PDF oluşturma</div><div>✓ Otomatik köşe algılama</div><div>✓ Paylaşma ve kaydetme</div></div>
 </section>
 <section id="editor" class="screen">
   <div class="editor-head"><button id="backBtn" class="text-btn">‹ Geri</button><b>Sayfaları düzenle</b><span id="pageCount">0 sayfa</span></div>
@@ -31,7 +31,7 @@
     <button id="addMore" class="secondary">＋ Sayfa ekle</button>
     <button id="makePdf" class="primary">PDF oluştur</button>
   </div>
-  <p class="fineprint">Not: İlk prototipte otomatik görüntü iyileştirme uygulanır. Profesyonel belge kenarı algılama ve perspektif düzeltme bir sonraki geliştirme adımında tamamlanacaktır.</p>
+  <p class="fineprint">Not: İlk prototipte otomatik görüntü iyileştirme uygulanır. Otomatik düzeltme OpenCV ile cihazında yapılır. Kenarlar bulunamazsa tam fotoğraf korunur.</p>
 </section>
 <section id="done" class="screen">
   <div class="done-icon">✓</div><h2>PDF hazır</h2><p id="pdfInfo">Belgen oluşturuldu.</p>
@@ -41,6 +41,7 @@
 </section>
 </main>
 <div id="toast" role="status"></div>
+<script async src="https://docs.opencv.org/4.x/opencv.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
 <script src="app.js"></script>
 </body></html>
