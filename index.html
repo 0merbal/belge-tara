@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#163b63">
+<meta name="theme-color" content="#f5f7fa">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Belge Tara">
@@ -12,7 +12,7 @@
 <title>Belge Tara</title>
 </head>
 <body>
-<header>
+<header id="appHeader">
   <div class="brand"><span class="brand-icon">▤</span><div><strong>Belge Tara</strong><small>Belgelerini kolayca PDF'ye dönüştür</small></div></div>
   <span class="privacy">● Cihazında işlenir</span>
 </header>
@@ -23,48 +23,51 @@
   <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden>
   <button id="pickInput" class="secondary action"><span>▣</span><div><b>Fotoğraflardan seç</b><small>Mevcut görüntüleri ekle</small></div></button>
   <input id="galleryInput" type="file" accept="image/*" multiple hidden>
-  <div class="hint"><b>Belge Tara 4.0</b><p>A4, dekont, fiş ve kimlik kartı gibi farklı boyutlardaki belgeleri algılamaya çalışır. Köşeleri elle düzeltebilir, sayfaları alttaki küçük önizlemelerden sıralayabilirsin.</p></div>
+  <div class="hint"><b>Belge Tara 5.0</b><p>A4, dekont, fiş ve kimlik kartları için geliştirilmiş düzenleme ekranı. Sayfaları sıralayabilir, filtreleyebilir ve köşeleri elle düzeltebilirsin.</p></div>
 </section>
 
 <section id="editor" class="screen">
   <div class="editor-head">
     <button id="backBtn" class="text-btn">‹ Geri</button>
-    <div class="title-wrap"><b>Belgeyi düzenle</b><span id="pageCount">1 / 1</span></div>
+    <div class="title-wrap"><b>Sayfaları Düzenle</b><span id="pageCount">0 sayfa</span></div>
     <button id="addMore" class="text-btn add-small">＋ Sayfa</button>
   </div>
-
-  <div class="viewer-card">
-    <div class="viewer-top">
-      <button id="prevPage" class="round-btn" aria-label="Önceki sayfa">‹</button>
-      <span id="activeLabel">Sayfa 1 · Köşeleri kontrol et</span>
-      <button id="nextPage" class="round-btn" aria-label="Sonraki sayfa">›</button>
-    </div>
-    <div id="viewer" class="viewer">
-      <canvas id="previewCanvas"></canvas>
-      <div id="loadingOverlay" class="loading-overlay hidden">Belge işleniyor…</div>
-    </div>
-    <div class="viewer-hint">Mavi köşeleri parmağınla sürükle. Sayfalar arasında geçmek için görüntüyü sağa veya sola kaydır.</div>
-    <div class="quick-tools">
-      <button id="autoDetect" class="tool-btn">⟲ Yeniden algıla</button>
-      <button id="resetCorners" class="tool-btn">Sıfırla</button>
-      <select id="filterSelect" aria-label="Görüntü filtresi">
-        <option value="auto">Otomatik</option>
-        <option value="color">Renkli</option>
-        <option value="gray">Gri</option>
-        <option value="bw">Siyah-beyaz</option>
-      </select>
-    </div>
-    <div id="detectStatus" class="detect-status"></div>
-  </div>
-
-  <div class="thumb-heading"><b>Sayfalar</b><span>Basılı tutup sürükleyerek sırala</span></div>
-  <div id="thumbs" class="thumbs" aria-label="Sayfa önizlemeleri"></div>
-
-  <div class="bottom-actions">
+  <p class="section-note">Sayfaları sürükleyerek sıralayabilirsin.</p>
+  <div id="pageGrid" class="page-grid" aria-label="Taranan sayfalar"></div>
+  <div class="editor-bottom">
     <button id="addAnother" class="secondary">＋ Sayfa ekle</button>
-    <button id="makePdf" class="primary">PDF oluştur</button>
+    <button id="makePdf" class="primary">▣ PDF oluştur</button>
   </div>
-  <p class="fineprint">Otomatik algılama her belge ve ışık koşulunda kusursuz olmayabilir. Mavi köşeleri elle ayarlayarak kırpma alanını düzeltebilirsin. Fotoğraflar ve PDF bu tarayıcı oturumunda cihazında işlenir; görüntü dosyaları GitHub'a yüklenmez.</p>
+  <div class="pdf-preview-panel">
+    <div class="preview-title"><b>PDF ön izlemesi</b><span>Sayfa sırasını buradan da değiştirebilirsin</span></div>
+    <div id="thumbs" class="thumbs" aria-label="PDF sayfa önizlemeleri"></div>
+  </div>
+  <p class="fineprint">Sayfa kartındaki ⋯ menüsünden filtreleme ve kırpma ayarlarına ulaşabilirsin. Görüntüler cihazında işlenir; sunucuya yüklenmez.</p>
+</section>
+
+<section id="filterScreen" class="screen dark-screen">
+  <div class="sub-head"><button id="filterCancel" class="sub-link">İptal</button><b>Filtre</b><button id="filterApply" class="sub-link">Uygula</button></div>
+  <div class="filter-preview"><img id="filterPreview" alt="Filtre ön izlemesi"></div>
+  <label class="apply-all"><span>Tüm sayfalara uygula</span><input id="applyAllFilters" type="checkbox"><i></i></label>
+  <div id="filterOptions" class="filter-options">
+    <button class="filter-option active" data-filter="original"><span class="filter-swatch"></span>Orijinal</button>
+    <button class="filter-option" data-filter="color"><span class="filter-swatch color-swatch"></span>Renkli</button>
+    <button class="filter-option" data-filter="gray"><span class="filter-swatch gray-swatch"></span>Gri Ton</button>
+    <button class="filter-option" data-filter="bw"><span class="filter-swatch bw-swatch"></span>Siyah-Beyaz</button>
+    <button class="filter-option" data-filter="auto"><span class="filter-swatch auto-swatch"></span>Belge</button>
+  </div>
+</section>
+
+<section id="cropScreen" class="screen dark-screen">
+  <div class="sub-head"><button id="cropCancel" class="sub-link">‹</button><b>Kırp / Köşeleri Ayarla</b><button id="cropApply" class="sub-link">Uygula</button></div>
+  <div id="cropStage" class="crop-stage"><canvas id="previewCanvas"></canvas><div id="loadingOverlay" class="loading-overlay hidden">Belge işleniyor…</div></div>
+  <div class="crop-tools">
+    <button id="autoDetect" class="crop-tool"><span>✧</span>Otomatik</button>
+    <button id="rotatePage" class="crop-tool"><span>↻</span>Döndür</button>
+    <button id="resetCorners" class="crop-tool"><span>↶</span>Sıfırla</button>
+    <button id="ratioPage" class="crop-tool"><span>□</span>Oran</button>
+  </div>
+  <div id="detectStatus" class="crop-status"></div>
 </section>
 
 <section id="done" class="screen">
