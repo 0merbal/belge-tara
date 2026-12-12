@@ -1,7 +1,7 @@
 const $=s=>document.querySelector(s);
 let pages=[],activeIndex=0,finalBlob=null,finalName="belge.pdf",cvReadyPromise=null,dragState=null,swipeState=null,activeCanvasImage=null,renderToken=0,suppressThumbClick=false;
 const screens=["home","editor","filterScreen","cropScreen","done"];
-function show(id){screens.forEach(x=>$("#"+x).classList.toggle("active",x===id));}
+function show(id){screens.forEach(x=>$("#"+x).classList.toggle("active",x===id));document.body.classList.toggle("editor-mode",id==="editor");document.querySelector("main").classList.toggle("editor-mode",id==="editor");}
 function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(e._timer);e._timer=setTimeout(()=>e.style.display="none",3200);}
 function setBusy(v){const el=$("#loadingOverlay");if(el)el.classList.toggle("hidden",!v);}
 function waitCV(){if(cvReadyPromise)return cvReadyPromise;cvReadyPromise=new Promise(resolve=>{const start=Date.now(),timer=setInterval(()=>{if(window.cv&&cv.Mat){clearInterval(timer);resolve(true);}else if(Date.now()-start>18000){clearInterval(timer);resolve(false);}},150);});return cvReadyPromise;}
@@ -124,7 +124,15 @@ async function addFiles(fileList){
  }
  renderAll();show("editor");
 }
-function renderAll(){renderGrid();renderThumbs();updateCount();}
+function renderAll(){
+ renderGrid();renderThumbs();updateCount();
+ requestAnimationFrame(()=>{
+  const selected=$("#pageGrid .page-card.selected");
+  if(selected)selected.scrollIntoView({behavior:"smooth",block:"nearest",inline:"nearest"});
+  const activeThumb=$("#thumbs .thumb.active");
+  if(activeThumb)activeThumb.scrollIntoView({behavior:"smooth",block:"nearest",inline:"nearest"});
+ });
+}
 function updateCount(){
  const count=pages.length;$("#pageCount").textContent=count===1?"1 sayfa":`${count} sayfa`;
 }
