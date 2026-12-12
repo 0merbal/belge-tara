@@ -1,28 +1,244 @@
 const $=s=>document.querySelector(s);
-let pages=[],finalBlob=null,finalName="belge.pdf",manualState=null;
+let pages=[],activeIndex=0,finalBlob=null,finalName="belge.pdf",cvReadyPromise=null,dragState=null,swipeState=null,activeCanvasImage=null,renderToken=0,suppressThumbClick=false;
 const screens=["home","editor","done"];
 function show(id){screens.forEach(x=>$("#"+x).classList.toggle("active",x===id));}
-function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(toast.timer);toast.timer=setTimeout(()=>e.style.display="none",3200);}
+function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(e._timer);e._timer=setTimeout(()=>e.style.display="none",3200);}
+function setBusy(v){$("#loadingOverlay").classList.toggle("hidden",!v);}
+function waitCV(){if(cvReadyPromise)return cvReadyPromise;cvReadyPromise=new Promise(resolve=>{const start=Date.now(),timer=setInterval(()=>{if(window.cv&&cv.Mat){clearInterval(timer);resolve(true);}else if(Date.now()-start>18000){clearInterval(timer);resolve(false);}},150);});return cvReadyPromise;}
 function readFile(f){return new Promise((a,b)=>{const r=new FileReader();r.onload=()=>a(r.result);r.onerror=b;r.readAsDataURL(f);});}
-function imgLoad(u){return new Promise((a,b)=>{const i=new Image();i.onload=()=>a(i);i.onerror=b;i.src=u;});}
-function waitCV(){return new Promise(resolve=>{if(window.cv&&cv.Mat)return resolve(true);let t=Date.now(),h=setInterval(()=>{if(window.cv&&cv.Mat){clearInterval(h);resolve(true);}else if(Date.now()-t>18000){clearInterval(h);resolve(false);}},150);});}
-function orderPts(p){let s=p.map(x=>x.x+x.y),d=p.map(x=>x.y-x.x);return[p[s.indexOf(Math.min(...s))],p[d.indexOf(Math.min(...d))],p[s.indexOf(Math.max(...s))],p[d.indexOf(Math.max(...d))]];}
-function quadScore(p,area,frameArea){let [a,b,c,d]=p;const v=(o,x,y)=>({x:x.x-o.x,y:y.y-o.y});let score=area/frameArea;for(let [o,x,y] of [[a,b,d],[b,a,c],[c,b,d],[d,a,c]]){let u=v(o,x,y),w=v(o,y,x),den=Math.hypot(u.x,u.y)*Math.hypot(w.x,w.y)||1;let cos=Math.abs((u.x*w.x+u.y*w.y)/den);score*=Math.max(.15,1-cos*.75);}return score;}
-async function detectQuad(src){let gray=new cv.Mat(),blur=new cv.Mat(),edge=new cv.Mat(),th=new cv.Mat(),cont=new cv.MatVector(),hier=new cv.Mat(),kernel=cv.getStructuringElement(cv.MORPH_RECT,new cv.Size(5,5));let mats=[gray,blur,edge,th,cont,hier,kernel];try{cv.cvtColor(src,gray,cv.COLOR_RGBA2GRAY);cv.GaussianBlur(gray,blur,new cv.Size(5,5),0);cv.Canny(blur,edge,35,120);cv.dilate(edge,edge,kernel);cv.adaptiveThreshold(blur,th,255,cv.ADAPTIVE_THRESH_GAUSSIAN_C,cv.THRESH_BINARY,31,9);cv.morphologyEx(th,th,cv.MORPH_CLOSE,kernel);let best=null,bestScore=0;for(let input of [edge,th]){cv.findContours(input,cont,hier,cv.RETR_EXTERNAL,cv.CHAIN_APPROX_SIMPLE);for(let i=0;i<cont.size();i++){let ct=cont.get(i),ap=new cv.Mat();try{let peri=cv.arcLength(ct,true);cv.approxPolyDP(ct,ap,.018*peri,true);if(ap.rows===4&&cv.isContourConvex(ap)){let area=Math.abs(cv.contourArea(ap)),ratio=area/(src.cols*src.rows);if(ratio>.14&&ratio<.96){let pts=[];for(let j=0;j<4;j++)pts.push({x:ap.intAt(j,0),y:ap.intAt(j,1)});pts=orderPts(pts);let sc=quadScore(pts,area,src.cols*src.rows);if(sc>bestScore){bestScore=sc;best=pts;}}}}finally{ct.delete();ap.delete();}}}return bestScore>.018?best:null;}finally{mats.forEach(m=>{try{m.delete();}catch(e){}});}}
-async function warpWithCorners(url,corners){if(!await waitCV())throw Error("OpenCV yüklenemedi");let im=await imgLoad(url),scale=Math.min(1,1800/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*scale);c.height=Math.round(im.height*scale);c.getContext("2d").drawImage(im,0,0,c.width,c.height);let src=cv.imread(c),mats=[src];try{let pts=corners.map(p=>({x:p.x*c.width,y:p.y*c.height})),[tl,tr,br,bl]=pts,w=Math.round(Math.max(Math.hypot(br.x-bl.x,br.y-bl.y),Math.hypot(tr.x-tl.x,tr.y-tl.y))),h=Math.round(Math.max(Math.hypot(tr.x-br.x,tr.y-br.y),Math.hypot(tl.x-bl.x,tl.y-bl.y)));if(w<40||h<40)throw Error("Köşeler çok yakın.");let sp=cv.matFromArray(4,1,cv.CV_32FC2,[tl.x,tl.y,tr.x,tr.y,br.x,br.y,bl.x,bl.y]),dp=cv.matFromArray(4,1,cv.CV_32FC2,[0,0,w-1,0,w-1,h-1,0,h-1]),M=cv.getPerspectiveTransform(sp,dp),dst=new cv.Mat();mats.push(sp,dp,M,dst);cv.warpPerspective(src,dst,M,new cv.Size(w,h),cv.INTER_CUBIC,cv.BORDER_REPLICATE);let out=document.createElement("canvas");cv.imshow(out,dst);return out.toDataURL("image/jpeg",.94);}finally{mats.forEach(m=>{try{m.delete();}catch(e){}});}}
-async function cropDocument(url){if(!await waitCV())return{url,detected:false,corners:null};let im=await imgLoad(url),sc=Math.min(1,1600/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);c.getContext("2d").drawImage(im,0,0,c.width,c.height);let src=cv.imread(c);try{let q=await detectQuad(src);if(!q)return{url,detected:false,corners:null};let corners=q.map(p=>({x:p.x/c.width,y:p.y/c.height}));let cropped=await warpWithCorners(url,corners);return{url:cropped,detected:true,corners};}catch(e){console.warn(e);return{url,detected:false,corners:null};}finally{src.delete();}}
-async function enhance(url,mode="auto"){let im=await imgLoad(url),sc=Math.min(1,2600/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);let x=c.getContext("2d",{willReadFrequently:true});x.drawImage(im,0,0,c.width,c.height);let d=x.getImageData(0,0,c.width,c.height),a=d.data,sum=0,n=0;for(let i=0;i<a.length;i+=16){sum+=(a[i]+a[i+1]+a[i+2])/3;n++;}let avg=sum/Math.max(n,1),g=avg<115?1.12:avg>205?.96:1.04;for(let i=0;i<a.length;i+=4){if(mode==="bw"){let y=.299*a[i]+.587*a[i+1]+.114*a[i+2],v=y>166?255:y<105?0:Math.round((y-105)*4.18);a[i]=a[i+1]=a[i+2]=v;}else if(mode==="gray"){let y=.299*a[i]+.587*a[i+1]+.114*a[i+2];a[i]=a[i+1]=a[i+2]=y;}else for(let j=0;j<3;j++)a[i+j]=Math.max(0,Math.min(255,(a[i+j]-avg)*g+avg+3));}x.putImageData(d,0,0);return c.toDataURL("image/jpeg",.92);}
-async function addFiles(list){let fs=[...list].filter(f=>f.type.startsWith("image/"));if(!fs.length)return;toast("Görüntüler işleniyor…");for(let f of fs){try{let original=await readFile(f),crop=await cropDocument(original),base=crop.url,url=await enhance(base);pages.push({original,base,url,mode:"auto",detected:crop.detected,corners:crop.corners});if(!crop.detected)toast("Otomatik sınır bulunamadı. Elle ayarlayabilirsin.");}catch(e){console.error(e);toast("Görüntü okunamadı.");}}render();show("editor");}
-function render(){$("#pageCount").textContent=pages.length+" sayfa";$("#pages").innerHTML="";pages.forEach((p,i)=>{let card=document.createElement("div");card.className="page-card";let im=document.createElement("img");im.src=p.url;let lab=document.createElement("div");lab.className="page-label";lab.textContent=`Sayfa ${i+1} · ${p.detected?"Otomatik algılandı":"Elle ayar gerekebilir"}`;let del=document.createElement("button");del.textContent="Sil";del.onclick=()=>{pages.splice(i,1);render();if(!pages.length)show("home");};let sel=document.createElement("select");sel.innerHTML='<option value="auto">Otomatik</option><option value="bw">Siyah-beyaz</option><option value="gray">Gri tonlama</option>';sel.value=p.mode;sel.onchange=async()=>{p.mode=sel.value;p.url=await enhance(p.base,p.mode);im.src=p.url;};let adjust=document.createElement("button");adjust.textContent="Köşeleri ayarla";adjust.className="adjust-btn";adjust.onclick=()=>openManual(i);let row=document.createElement("div");row.className="page-actions";row.append(sel,adjust,del);card.append(im,lab,row);$("#pages").append(card);});}
-function openManual(index){let p=pages[index];imgLoad(p.original).then(img=>{let c=$("#manualCanvas"),ctx=c.getContext("2d"),cw=c.width,ch=c.height,scale=Math.min((cw-60)/img.width,(ch-60)/img.height),w=img.width*scale,h=img.height*scale,ox=(cw-w)/2,oy=(ch-h)/2;let corners=p.corners?p.corners.map(q=>({x:ox+q.x*w,y:oy+q.y*h})):[{x:ox+w*.04,y:oy+h*.04},{x:ox+w*.96,y:oy+h*.04},{x:ox+w*.96,y:oy+h*.96},{x:ox+w*.04,y:oy+h*.96}];manualState={index,img,ctx,ox,oy,w,h,scale,corners,drag:-1};drawManual();$("#manualModal").classList.add("open");$("#manualModal").setAttribute("aria-hidden","false");});}
-function drawManual(){let s=manualState;if(!s)return;let {ctx,img,ox,oy,w,h,corners}=s;ctx.clearRect(0,0,1000,1200);ctx.fillStyle="#dfe5eb";ctx.fillRect(0,0,1000,1200);ctx.drawImage(img,ox,oy,w,h);ctx.beginPath();corners.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.fillStyle="rgba(24,112,190,.18)";ctx.fill();ctx.strokeStyle="#1685e8";ctx.lineWidth=5;ctx.stroke();corners.forEach((p,i)=>{ctx.beginPath();ctx.arc(p.x,p.y,19,0,Math.PI*2);ctx.fillStyle="#087bd4";ctx.fill();ctx.lineWidth=5;ctx.strokeStyle="#fff";ctx.stroke();ctx.fillStyle="#fff";ctx.font="bold 18px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(String(i+1),p.x,p.y);});}
-function canvasPoint(e){let r=$("#manualCanvas").getBoundingClientRect();return{x:(e.clientX-r.left)*1000/r.width,y:(e.clientY-r.top)*1200/r.height};}
-$("#manualCanvas").addEventListener("pointerdown",e=>{if(!manualState)return;let p=canvasPoint(e),best=38,idx=-1;manualState.corners.forEach((q,i)=>{let d=Math.hypot(q.x-p.x,q.y-p.y);if(d<best){best=d;idx=i;}});if(idx>=0){manualState.drag=idx;e.currentTarget.setPointerCapture(e.pointerId);}});
-$("#manualCanvas").addEventListener("pointermove",e=>{if(!manualState||manualState.drag<0)return;let p=canvasPoint(e),s=manualState;p.x=Math.max(s.ox,Math.min(s.ox+s.w,p.x));p.y=Math.max(s.oy,Math.min(s.oy+s.h,p.y));s.corners[s.drag]=p;drawManual();});
-$("#manualCanvas").addEventListener("pointerup",()=>{if(manualState)manualState.drag=-1;});$("#manualCanvas").addEventListener("pointercancel",()=>{if(manualState)manualState.drag=-1;});
-function closeManual(){$("#manualModal").classList.remove("open");$("#manualModal").setAttribute("aria-hidden","true");manualState=null;}
-$("#cancelManual").onclick=closeManual;$("#resetManual").onclick=()=>{if(!manualState)return;let s=manualState;s.corners=[{x:s.ox,y:s.oy},{x:s.ox+s.w,y:s.oy},{x:s.ox+s.w,y:s.oy+s.h},{x:s.ox,y:s.oy+s.h}];drawManual();};
-$("#applyManual").onclick=async()=>{if(!manualState)return;let s=manualState,p=pages[s.index],normalized=s.corners.map(q=>({x:(q.x-s.ox)/s.w,y:(q.y-s.oy)/s.h}));try{$("#applyManual").disabled=true;$("#applyManual").textContent="Düzeltiliyor…";p.base=await warpWithCorners(p.original,normalized);p.corners=normalized;p.detected=true;p.url=await enhance(p.base,p.mode);render();closeManual();toast("Elle kenar düzeltmesi uygulandı.");}catch(e){console.error(e);toast("Düzeltme uygulanamadı. Köşeleri yeniden kontrol et.");}finally{$("#applyManual").disabled=false;$("#applyManual").textContent="Düzeltmeyi uygula";}};
-$("#cameraInput").onchange=e=>{addFiles(e.target.files);e.target.value="";};$("#pickInput").onclick=()=>$("#galleryInput").click();$("#galleryInput").onchange=e=>{addFiles(e.target.files);e.target.value="";};$("#addMore").onclick=()=>$("#cameraInput").click();$("#backBtn").onclick=()=>show("home");
-$("#makePdf").onclick=async()=>{if(!pages.length)return toast("Önce sayfa ekle.");if(!window.PDFLib)return toast("PDF kütüphanesi yüklenemedi.");try{$("#makePdf").disabled=true;$("#makePdf").textContent="PDF hazırlanıyor…";let pdf=await PDFLib.PDFDocument.create();for(let p of pages){let bytes=await(await fetch(p.url)).arrayBuffer(),jpg=await pdf.embedJpg(bytes),land=jpg.width>jpg.height,pw=land?841.89:595.28,ph=land?595.28:841.89,page=pdf.addPage([pw,ph]),scale=Math.min((pw-36)/jpg.width,(ph-36)/jpg.height),w=jpg.width*scale,h=jpg.height*scale;page.drawImage(jpg,{x:(pw-w)/2,y:(ph-h)/2,width:w,height:h});}let b=await pdf.save();finalBlob=new Blob([b],{type:"application/pdf"});finalName="Belge_"+new Date().toISOString().slice(0,10)+".pdf";$("#pdfInfo").textContent=pages.length+" sayfa • "+(finalBlob.size/1024).toFixed(0)+" KB";show("done");}catch(e){console.error(e);toast("PDF oluşturulamadı.");}finally{$("#makePdf").disabled=false;$("#makePdf").textContent="PDF oluştur";}};
-$("#downloadPdf").onclick=()=>{if(!finalBlob)return;let a=document.createElement("a"),u=URL.createObjectURL(finalBlob);a.href=u;a.download=finalName;a.click();setTimeout(()=>URL.revokeObjectURL(u),3000);};$("#sharePdf").onclick=async()=>{if(!finalBlob)return;let f=new File([finalBlob],finalName,{type:"application/pdf"});if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f],title:"Taranan belge"});}catch(e){}}else $("#downloadPdf").click();};$("#newDoc").onclick=()=>{pages=[];render();finalBlob=null;show("home");};if("serviceWorker"in navigator&&location.protocol.startsWith("http"))addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+function loadImage(u){return new Promise((a,b)=>{const im=new Image();im.onload=()=>a(im);im.onerror=b;im.src=u;});}
+function distance(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
+function orderPoints(p){const sums=p.map(x=>x.x+x.y),diffs=p.map(x=>x.y-x.x);return[p[sums.indexOf(Math.min(...sums))],p[diffs.indexOf(Math.min(...diffs))],p[sums.indexOf(Math.max(...sums))],p[diffs.indexOf(Math.max(...diffs))]];}
+function fallbackCorners(w,h){return[{x:w*.025,y:h*.025},{x:w*.975,y:h*.025},{x:w*.975,y:h*.975},{x:w*.025,y:h*.975}];}
+
+async function detectCorners(dataUrl){
+ const ready=await waitCV();if(!ready)return{ok:false,corners:null,reason:"Görüntü işleme modülü yüklenemedi"};
+ let mats=[];
+ try{
+  const im=await loadImage(dataUrl),scale=Math.min(1,1400/Math.max(im.width,im.height));
+  const c=document.createElement("canvas");c.width=Math.max(1,Math.round(im.width*scale));c.height=Math.max(1,Math.round(im.height*scale));
+  c.getContext("2d").drawImage(im,0,0,c.width,c.height);
+  const src=cv.imread(c);mats.push(src);
+  const gray=new cv.Mat(),blur=new cv.Mat();mats.push(gray,blur);
+  cv.cvtColor(src,gray,cv.COLOR_RGBA2GRAY);cv.GaussianBlur(gray,blur,new cv.Size(5,5),0);
+  const candidates=[];
+  const passes=[
+   (edge)=>cv.Canny(blur,edge,35,110),
+   (edge)=>cv.Canny(blur,edge,60,160),
+   (edge)=>cv.Canny(blur,edge,90,210)
+  ];
+  for(const pass of passes){
+   const edge=new cv.Mat(),kernel=cv.getStructuringElement(cv.MORPH_RECT,new cv.Size(5,5)),contours=new cv.MatVector(),hier=new cv.Mat();
+   mats.push(edge,kernel,contours,hier);
+   pass(edge);cv.morphologyEx(edge,edge,cv.MORPH_CLOSE,kernel);cv.dilate(edge,edge,kernel);
+   cv.findContours(edge,contours,hier,cv.RETR_LIST,cv.CHAIN_APPROX_SIMPLE);
+   for(let i=0;i<contours.size();i++){
+    const ct=contours.get(i),per=cv.arcLength(ct,true),area=Math.abs(cv.contourArea(ct));
+    if(area>c.width*c.height*.012&&area<c.width*c.height*.985){
+     for(const eps of [.018,.025,.032]){
+      const ap=new cv.Mat();cv.approxPolyDP(ct,ap,eps*per,true);
+      if(ap.rows===4&&cv.isContourConvex(ap)){
+       const pts=[];for(let j=0;j<4;j++)pts.push({x:ap.intAt(j,0),y:ap.intAt(j,1)});
+       const ordered=orderPoints(pts),top=distance(ordered[0],ordered[1]),bottom=distance(ordered[3],ordered[2]),left=distance(ordered[0],ordered[3]),right=distance(ordered[1],ordered[2]);
+       const w=(top+bottom)/2,h=(left+right)/2,ratio=w/Math.max(1,h),quadArea=Math.abs(cv.contourArea(ap));
+       if(ratio>.17&&ratio<5.8&&quadArea>c.width*c.height*.012){
+        const edgePenalty=ordered.filter(p=>p.x<2||p.y<2||p.x>c.width-3||p.y>c.height-3).length*.055;
+        const score=quadArea*(1-edgePenalty);
+        candidates.push({pts:ordered,score,area:quadArea});
+       }
+      }
+      ap.delete();
+     }
+    }
+    ct.delete();
+   }
+  }
+  if(!candidates.length)return{ok:false,corners:null,reason:"Otomatik köşe bulunamadı"};
+  candidates.sort((a,b)=>b.score-a.score);
+  const best=candidates[0],sx=im.width/c.width,sy=im.height/c.height;
+  const corners=best.pts.map(p=>({x:p.x*sx,y:p.y*sy}));
+  const ratio=best.area/(c.width*c.height);
+  return{ok:true,corners,reason:ratio<.025?"Küçük belge algılandı":"Kenarlar algılandı"};
+ }catch(err){console.error(err);return{ok:false,corners:null,reason:"Algılama tamamlanamadı"};}
+ finally{mats.forEach(m=>{try{m.delete();}catch(e){}});}
+}
+
+async function warpFromCorners(dataUrl,corners){
+ const ready=await waitCV();if(!ready)throw new Error("Görüntü işleme modülü hazır değil");
+ let mats=[];
+ try{
+  const im=await loadImage(dataUrl),scale=Math.min(1,2200/Math.max(im.width,im.height));
+  const c=document.createElement("canvas");c.width=Math.max(1,Math.round(im.width*scale));c.height=Math.max(1,Math.round(im.height*scale));
+  c.getContext("2d").drawImage(im,0,0,c.width,c.height);
+  const src=cv.imread(c);mats.push(src);
+  const p=corners.map(q=>({x:q.x*scale,y:q.y*scale}));
+  const [tl,tr,br,bl]=p;
+  const w=Math.max(distance(br,bl),distance(tr,tl)),h=Math.max(distance(tr,br),distance(tl,bl));
+  const outW=Math.max(120,Math.min(2400,Math.round(w))),outH=Math.max(120,Math.min(3200,Math.round(h)));
+  const srcPts=cv.matFromArray(4,1,cv.CV_32FC2,[tl.x,tl.y,tr.x,tr.y,br.x,br.y,bl.x,bl.y]);
+  const dstPts=cv.matFromArray(4,1,cv.CV_32FC2,[0,0,outW-1,0,outW-1,outH-1,0,outH-1]);
+  const matrix=cv.getPerspectiveTransform(srcPts,dstPts),dst=new cv.Mat();mats.push(srcPts,dstPts,matrix,dst);
+  cv.warpPerspective(src,dst,matrix,new cv.Size(outW,outH),cv.INTER_CUBIC,cv.BORDER_REPLICATE);
+  const out=document.createElement("canvas");cv.imshow(out,dst);return out.toDataURL("image/jpeg",.93);
+ }finally{mats.forEach(m=>{try{m.delete();}catch(e){}});}
+}
+async function applyFilter(dataUrl,mode="auto"){
+ const im=await loadImage(dataUrl),scale=Math.min(1,2600/Math.max(im.width,im.height)),c=document.createElement("canvas");
+ c.width=Math.max(1,Math.round(im.width*scale));c.height=Math.max(1,Math.round(im.height*scale));
+ const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(im,0,0,c.width,c.height);
+ const image=ctx.getImageData(0,0,c.width,c.height),d=image.data;
+ let sum=0,n=0;for(let i=0;i<d.length;i+=16){sum+=(d[i]+d[i+1]+d[i+2])/3;n++;}
+ const avg=sum/Math.max(1,n),gain=avg<112?1.10:avg>210?.97:1.045;
+ for(let i=0;i<d.length;i+=4){
+  if(mode==="bw"){const y=.299*d[i]+.587*d[i+1]+.114*d[i+2],v=y>174?255:y<90?0:Math.round((y-90)*3.04);d[i]=d[i+1]=d[i+2]=v;}
+  else if(mode==="gray"){const y=.299*d[i]+.587*d[i+1]+.114*d[i+2];d[i]=d[i+1]=d[i+2]=y;}
+  else if(mode==="auto"){for(let k=0;k<3;k++)d[i+k]=Math.max(0,Math.min(255,(d[i+k]-avg)*gain+avg+2));}
+ }
+ ctx.putImageData(image,0,0);return c.toDataURL("image/jpeg",.92);
+}
+
+async function preparePage(page){
+ setBusy(true);
+ try{
+  const warped=await warpFromCorners(page.original,page.corners);
+  page.base=warped;page.processed=await applyFilter(warped,page.filter||"auto");
+  page.needsManual=false;renderThumbs();renderActive();
+ }catch(e){console.error(e);toast("Kırpma uygulanamadı. Köşeleri yeniden kontrol et.");}
+ finally{setBusy(false);}
+}
+async function addFiles(fileList){
+ const files=[...fileList].filter(f=>f.type.startsWith("image/"));if(!files.length)return;
+ for(const f of files){
+  try{
+   setBusy(true);const original=await readFile(f),im=await loadImage(original),d=await detectCorners(original);
+   const corners=d.ok?d.corners:fallbackCorners(im.width,im.height);
+   const page={original,originalNaturalWidth:im.naturalWidth,originalNaturalHeight:im.naturalHeight,corners,filter:"auto",detected:d.ok,reason:d.reason,base:original,processed:original,needsManual:!d.ok};
+   pages.push(page);activeIndex=pages.length-1;
+   try{const warped=await warpFromCorners(original,corners);page.base=warped;page.processed=await applyFilter(warped,"auto");}
+   catch(e){console.warn(e);page.base=original;page.processed=await applyFilter(original,"auto");}
+  }catch(e){console.error(e);toast("Bir fotoğraf okunamadı.");}
+  finally{setBusy(false);}
+ }
+ renderAll();show("editor");
+}
+function renderAll(){renderActive();renderThumbs();}
+function drawCanvasOverlay(){
+ const p=pages[activeIndex],canvas=$("#previewCanvas");
+ if(!p||!activeCanvasImage)return;
+ const ctx=canvas.getContext("2d");ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(activeCanvasImage,0,0,canvas.width,canvas.height);
+ const sx=canvas.width/(p.originalNaturalWidth||canvas.width),sy=canvas.height/(p.originalNaturalHeight||canvas.height);
+ const pts=p.corners.map(q=>({x:q.x*sx,y:q.y*sy}));
+ ctx.save();ctx.beginPath();pts.forEach((q,i)=>i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y));ctx.closePath();
+ ctx.fillStyle="rgba(32,132,220,.12)";ctx.fill();ctx.strokeStyle="#1687e8";ctx.lineWidth=Math.max(3,canvas.width/330);ctx.setLineDash([canvas.width/130,canvas.width/210]);ctx.stroke();ctx.setLineDash([]);
+ pts.forEach((q,i)=>{ctx.beginPath();ctx.arc(q.x,q.y,Math.max(10,canvas.width/48),0,Math.PI*2);ctx.fillStyle="#1687e8";ctx.fill();ctx.lineWidth=3;ctx.strokeStyle="#fff";ctx.stroke();ctx.fillStyle="#fff";ctx.font=`bold ${Math.max(11,canvas.width/75)}px sans-serif`;ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(String(i+1),q.x,q.y);});ctx.restore();
+}
+function renderActive(){
+ if(!pages.length){show("home");return;}
+ activeIndex=Math.max(0,Math.min(activeIndex,pages.length-1));
+ const p=pages[activeIndex],canvas=$("#previewCanvas"),im=new Image(),token=++renderToken;
+ $("#pageCount").textContent=(activeIndex+1)+" / "+pages.length;
+ $("#activeLabel").textContent=`Sayfa ${activeIndex+1} · ${p.detected?"Köşeleri kontrol et":"Elle ayar önerilir"}`;
+ $("#detectStatus").textContent=p.detected?"Otomatik kenar algılandı. Gerekirse mavi köşeleri düzelt.":(p.reason||"Otomatik algılama başarısız; köşeleri elle belirle.");
+ $("#filterSelect").value=p.filter||"auto";
+ im.onload=()=>{
+  if(token!==renderToken||pages[activeIndex]!==p)return;
+  const s=Math.min(1,1450/Math.max(im.naturalWidth,im.naturalHeight));
+  canvas.width=Math.max(1,Math.round(im.naturalWidth*s));canvas.height=Math.max(1,Math.round(im.naturalHeight*s));
+  activeCanvasImage=im;drawCanvasOverlay();
+ };
+ im.src=p.original;
+ $("#prevPage").disabled=activeIndex===0;$("#nextPage").disabled=activeIndex===pages.length-1;
+}
+function renderThumbs(){
+ const strip=$("#thumbs");strip.innerHTML="";
+ pages.forEach((p,i)=>{
+  const el=document.createElement("div");el.className="thumb"+(i===activeIndex?" active":"");el.dataset.index=i;
+  const im=document.createElement("img");im.src=p.processed;im.alt=`Sayfa ${i+1}`;
+  const num=document.createElement("div");num.className="num";num.textContent=`Sayfa ${i+1}`;
+  const grip=document.createElement("div");grip.className="grip";grip.textContent="⠿";grip.setAttribute("aria-label","Sıralamak için tut");
+  el.append(im,num,grip);
+  el.addEventListener("click",()=>{if(!suppressThumbClick){activeIndex=i;renderAll();}});
+  grip.addEventListener("pointerdown",thumbDown);
+  strip.append(el);
+ });
+}
+function thumbDown(e){
+ if(e.button!==undefined&&e.button!==0)return;
+ const el=e.currentTarget.closest(".thumb"),index=Number(el.dataset.index);
+ dragState={start:index,target:index,x:e.clientX,y:e.clientY,moved:false,element:el};
+ document.addEventListener("pointermove",thumbMove);document.addEventListener("pointerup",thumbUp,{once:true});
+}
+function thumbMove(e){
+ if(!dragState)return;
+ if(Math.hypot(e.clientX-dragState.x,e.clientY-dragState.y)>12)dragState.moved=true;
+ if(dragState.moved){
+  dragState.element.classList.add("dragging");
+  const target=document.elementFromPoint(e.clientX,e.clientY)?.closest(".thumb");
+  if(target)dragState.target=Number(target.dataset.index);
+ }
+}
+function thumbUp(e){
+ document.removeEventListener("pointermove",thumbMove);
+ if(!dragState)return;
+ const d=dragState;d.element.classList.remove("dragging");
+ if(d.moved){suppressThumbClick=true;setTimeout(()=>suppressThumbClick=false,180);}
+ if(d.moved&&d.target!==d.start){
+  const [item]=pages.splice(d.start,1);pages.splice(d.target,0,item);
+  if(activeIndex===d.start)activeIndex=d.target;
+  else if(d.start<activeIndex&&d.target>=activeIndex)activeIndex--;
+  else if(d.start>activeIndex&&d.target<=activeIndex)activeIndex++;
+  renderAll();toast("Sayfa sırası değiştirildi.");
+ }else if(!d.moved){activeIndex=d.start;renderAll();}
+ dragState=null;
+}
+function canvasPoint(e){
+ const c=$("#previewCanvas"),r=c.getBoundingClientRect();
+ return{x:(e.clientX-r.left)*c.width/r.width,y:(e.clientY-r.top)*c.height/r.height};
+}
+$("#previewCanvas").addEventListener("pointerdown",e=>{
+ if(!pages.length)return;
+ const p=pages[activeIndex],pt=canvasPoint(e),im=$("#previewCanvas");
+ const sx=im.width/(p.originalNaturalWidth||im.width),sy=im.height/(p.originalNaturalHeight||im.height);
+ const pts=p.corners.map(q=>({x:q.x*sx,y:q.y*sy}));
+ let nearest=-1,best=Infinity;pts.forEach((q,i)=>{const d=distance(q,pt);if(d<best){best=d;nearest=i;}});
+ if(best<Math.max(28,im.width*.055)){
+  e.preventDefault();im.setPointerCapture(e.pointerId);swipeState={type:"corner",index:nearest};
+ }else{swipeState={type:"swipe",x:e.clientX,y:e.clientY};}
+});
+$("#previewCanvas").addEventListener("pointermove",e=>{
+ if(!swipeState||swipeState.type!=="corner")return;
+ const p=pages[activeIndex],pt=canvasPoint(e),canvas=$("#previewCanvas"),sx=canvas.width/(p.originalNaturalWidth||canvas.width),sy=canvas.height/(p.originalNaturalHeight||canvas.height);
+ p.corners[swipeState.index]={x:Math.max(0,Math.min(p.originalNaturalWidth,pt.x/sx)),y:Math.max(0,Math.min(p.originalNaturalHeight,pt.y/sy))};
+ drawCanvasOverlay();
+});
+$("#previewCanvas").addEventListener("pointerup",async e=>{
+ if(!swipeState)return;const st=swipeState;swipeState=null;
+ if(st.type==="corner"){await preparePage(pages[activeIndex]);toast("Köşe ayarı uygulandı.");}
+ else{const dx=e.clientX-st.x;if(Math.abs(dx)>55){activeIndex=Math.max(0,Math.min(pages.length-1,activeIndex+(dx<0?1:-1)));renderAll();}}
+});
+$("#previewCanvas").addEventListener("pointercancel",()=>{swipeState=null;});
+$("#prevPage").onclick=()=>{if(activeIndex>0){activeIndex--;renderAll();}};
+$("#nextPage").onclick=()=>{if(activeIndex<pages.length-1){activeIndex++;renderAll();}};
+$("#autoDetect").onclick=async()=>{const p=pages[activeIndex];setBusy(true);const d=await detectCorners(p.original);setBusy(false);if(d.ok){p.corners=d.corners;p.detected=true;p.reason=d.reason;await preparePage(p);toast("Belge kenarları yeniden algılandı.");}else{p.detected=false;p.reason=d.reason;renderActive();toast("Otomatik algılama bulamadı. Köşeleri elle sürükleyebilirsin.");}};
+$("#resetCorners").onclick=async()=>{const p=pages[activeIndex],im=await loadImage(p.original);p.corners=fallbackCorners(im.naturalWidth,im.naturalHeight);p.originalNaturalWidth=im.naturalWidth;p.originalNaturalHeight=im.naturalHeight;p.detected=false;p.reason="Köşeler varsayılan alana sıfırlandı";await preparePage(p);};
+$("#filterSelect").onchange=async e=>{const p=pages[activeIndex];p.filter=e.target.value;p.processed=await applyFilter(p.base,p.filter);renderThumbs();};
+$("#cameraInput").onchange=e=>{addFiles(e.target.files);e.target.value="";};
+$("#pickInput").onclick=()=>$("#galleryInput").click();
+$("#galleryInput").onchange=e=>{addFiles(e.target.files);e.target.value="";};
+$("#addMore").onclick=()=>$("#cameraInput").click();
+$("#addAnother").onclick=()=>$("#cameraInput").click();
+$("#backBtn").onclick=()=>show("home");
+$("#makePdf").onclick=async()=>{
+ if(!pages.length)return toast("Önce sayfa ekle.");
+ if(!window.PDFLib)return toast("PDF kütüphanesi yüklenemedi. İnternet bağlantını kontrol et.");
+ try{
+  $("#makePdf").disabled=true;$("#makePdf").textContent="PDF hazırlanıyor…";const pdf=await PDFLib.PDFDocument.create();
+  for(const p of pages){const imgBytes=await(await fetch(p.processed)).arrayBuffer(),jpg=await pdf.embedJpg(imgBytes),land=jpg.width>jpg.height,pw=land?841.89:595.28,ph=land?595.28:841.89,page=pdf.addPage([pw,ph]),s=Math.min((pw-36)/jpg.width,(ph-36)/jpg.height),w=jpg.width*s,h=jpg.height*s;page.drawImage(jpg,{x:(pw-w)/2,y:(ph-h)/2,width:w,height:h});}
+  const bytes=await pdf.save();finalBlob=new Blob([bytes],{type:"application/pdf"});finalName="Belge_"+new Date().toISOString().slice(0,10)+".pdf";$("#pdfInfo").textContent=pages.length+" sayfa • "+(finalBlob.size/1024).toFixed(0)+" KB";show("done");
+ }catch(err){console.error(err);toast("PDF oluşturulamadı.");}
+ finally{$("#makePdf").disabled=false;$("#makePdf").textContent="PDF oluştur";}
+};
+$("#downloadPdf").onclick=()=>{if(!finalBlob)return;const a=document.createElement("a"),u=URL.createObjectURL(finalBlob);a.href=u;a.download=finalName;a.click();setTimeout(()=>URL.revokeObjectURL(u),3000);};
+$("#sharePdf").onclick=async()=>{if(!finalBlob)return;const f=new File([finalBlob],finalName,{type:"application/pdf"});if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f],title:"Taranan belge"});}catch(e){}}else{$("#downloadPdf").click();toast("PDF indirildi. Dosyalar'dan paylaşabilirsin.");}};
+$("#newDoc").onclick=()=>{pages=[];activeIndex=0;finalBlob=null;renderAll();show("home");};
+if("serviceWorker"in navigator&&location.protocol.startsWith("http"))window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));

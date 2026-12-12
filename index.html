@@ -12,7 +12,10 @@
 <title>Belge Tara</title>
 </head>
 <body>
-<header><div class="brand"><span class="brand-icon">▤</span><div><strong>Belge Tara</strong><small>Belgelerini kolayca PDF'ye dönüştür</small></div></div><span class="privacy">● Cihazında işlenir</span></header>
+<header>
+  <div class="brand"><span class="brand-icon">▤</span><div><strong>Belge Tara</strong><small>Belgelerini kolayca PDF'ye dönüştür</small></div></div>
+  <span class="privacy">● Cihazında işlenir</span>
+</header>
 <main>
 <section id="home" class="screen active">
   <div class="hero"><div class="hero-symbol">▧</div><h1>Belge Tara</h1><p>Çok sayfalı evraklarını tara, düzenle ve tek PDF olarak kaydet.</p></div>
@@ -20,19 +23,50 @@
   <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden>
   <button id="pickInput" class="secondary action"><span>▣</span><div><b>Fotoğraflardan seç</b><small>Mevcut görüntüleri ekle</small></div></button>
   <input id="galleryInput" type="file" accept="image/*" multiple hidden>
-  <div class="hint"><b>Nasıl çalışır?</b><p>Yeni: Otomatik belge kenarı algılama ve perspektif düzeltme. Bulamazsa orijinal fotoğraf korunur.</p></div>
-  <div class="section-title">Bu sürümde</div>
-  <div class="feature-grid"><div>✓ Çoklu sayfa</div><div>✓ PDF oluşturma</div><div>✓ Otomatik köşe algılama</div><div>✓ Paylaşma ve kaydetme</div></div>
+  <div class="hint"><b>Belge Tara 4.0</b><p>A4, dekont, fiş ve kimlik kartı gibi farklı boyutlardaki belgeleri algılamaya çalışır. Köşeleri elle düzeltebilir, sayfaları alttaki küçük önizlemelerden sıralayabilirsin.</p></div>
 </section>
+
 <section id="editor" class="screen">
-  <div class="editor-head"><button id="backBtn" class="text-btn">‹ Geri</button><b>Sayfaları düzenle</b><span id="pageCount">0 sayfa</span></div>
-  <div id="pages" class="pages"></div>
-  <div class="toolbar">
-    <button id="addMore" class="secondary">＋ Sayfa ekle</button>
+  <div class="editor-head">
+    <button id="backBtn" class="text-btn">‹ Geri</button>
+    <div class="title-wrap"><b>Belgeyi düzenle</b><span id="pageCount">1 / 1</span></div>
+    <button id="addMore" class="text-btn add-small">＋ Sayfa</button>
+  </div>
+
+  <div class="viewer-card">
+    <div class="viewer-top">
+      <button id="prevPage" class="round-btn" aria-label="Önceki sayfa">‹</button>
+      <span id="activeLabel">Sayfa 1 · Köşeleri kontrol et</span>
+      <button id="nextPage" class="round-btn" aria-label="Sonraki sayfa">›</button>
+    </div>
+    <div id="viewer" class="viewer">
+      <canvas id="previewCanvas"></canvas>
+      <div id="loadingOverlay" class="loading-overlay hidden">Belge işleniyor…</div>
+    </div>
+    <div class="viewer-hint">Mavi köşeleri parmağınla sürükle. Sayfalar arasında geçmek için görüntüyü sağa veya sola kaydır.</div>
+    <div class="quick-tools">
+      <button id="autoDetect" class="tool-btn">⟲ Yeniden algıla</button>
+      <button id="resetCorners" class="tool-btn">Sıfırla</button>
+      <select id="filterSelect" aria-label="Görüntü filtresi">
+        <option value="auto">Otomatik</option>
+        <option value="color">Renkli</option>
+        <option value="gray">Gri</option>
+        <option value="bw">Siyah-beyaz</option>
+      </select>
+    </div>
+    <div id="detectStatus" class="detect-status"></div>
+  </div>
+
+  <div class="thumb-heading"><b>Sayfalar</b><span>Basılı tutup sürükleyerek sırala</span></div>
+  <div id="thumbs" class="thumbs" aria-label="Sayfa önizlemeleri"></div>
+
+  <div class="bottom-actions">
+    <button id="addAnother" class="secondary">＋ Sayfa ekle</button>
     <button id="makePdf" class="primary">PDF oluştur</button>
   </div>
-  <p class="fineprint">Otomatik kenar algılama bir öneridir. Sonucu kontrol edebilir, dört köşeyi elle taşıyarak belge sınırlarını kendin belirleyebilirsin.</p>
+  <p class="fineprint">Otomatik algılama her belge ve ışık koşulunda kusursuz olmayabilir. Mavi köşeleri elle ayarlayarak kırpma alanını düzeltebilirsin. Fotoğraflar ve PDF bu tarayıcı oturumunda cihazında işlenir; görüntü dosyaları GitHub'a yüklenmez.</p>
 </section>
+
 <section id="done" class="screen">
   <div class="done-icon">✓</div><h2>PDF hazır</h2><p id="pdfInfo">Belgen oluşturuldu.</p>
   <button id="sharePdf" class="primary action">PDF'yi paylaş / Mail gönder</button>
@@ -40,16 +74,9 @@
   <button id="newDoc" class="text-btn">Yeni belge tara</button>
 </section>
 </main>
-<div id="manualModal" class="modal" aria-hidden="true">
-  <div class="modal-panel">
-    <div class="modal-head"><button id="cancelManual" class="text-btn">İptal</button><b>Köşeleri ayarla</b><button id="resetManual" class="text-btn">Sıfırla</button></div>
-    <p class="manual-help">Mavi noktaları sürükleyerek belgenin dört köşesine yerleştir. Görüntüyü büyütüp küçültmeden köşeleri ayarlayabilirsin.</p>
-    <canvas id="manualCanvas" width="1000" height="1200" aria-label="Belge köşelerini ayarlama alanı"></canvas>
-    <div class="modal-actions"><button id="applyManual" class="primary">Düzeltmeyi uygula</button></div>
-  </div>
-</div>
 <div id="toast" role="status"></div>
 <script async src="https://docs.opencv.org/4.x/opencv.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
-<script src="app.js?v=3"></script>
-</body></html>
+<script src="app.js"></script>
+</body>
+</html>
