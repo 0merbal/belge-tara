@@ -2,84 +2,68 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f5f7fa">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f4f7fa">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Belge Tara">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="styles.css">
 <title>Belge Tara</title>
 </head>
 <body>
-<header id="appHeader">
-  <div class="brand"><span class="brand-icon">▤</span><div><strong>Belge Tara</strong><small>Belgelerini kolayca PDF'ye dönüştür</small></div></div>
-  <span class="privacy">● Cihazında işlenir</span>
-</header>
 <main>
 <section id="home" class="screen active">
-  <div class="hero"><div class="hero-symbol">▧</div><h1>Belge Tara</h1><p>Çok sayfalı evraklarını tara, düzenle ve tek PDF olarak kaydet.</p></div>
-  <label class="primary action" for="cameraInput"><span>＋</span><div><b>Yeni belge tara</b><small>Kamerayla sayfa ekle</small></div></label>
-  <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden>
-  <button id="pickInput" class="secondary action"><span>▣</span><div><b>Fotoğraflardan seç</b><small>Mevcut görüntüleri ekle</small></div></button>
-  <input id="galleryInput" type="file" accept="image/*" multiple hidden>
-  <div class="hint"><b>Belge Tara 6.0</b><p>A4, dekont, fiş ve kimlik kartları için geliştirilmiş düzenleme ekranı. Sayfaları sıralayabilir, filtreleyebilir ve köşeleri elle düzeltebilirsin.</p></div>
+  <header><h1>Belge Tara</h1><span class="badge">● Cihazında işlenir</span></header>
+  <label class="btn primary">＋ Belge tara<small>Kamerayla sayfa sayfa</small><input class="camera" type="file" accept="image/*" capture="environment" hidden></label>
+  <button id="idStart" class="btn">▭ Kimlik tara<small>Ön ve arka yüz tek A4'te, gerçek boyutta</small></button>
+  <label class="btn">▣ Fotoğraflardan seç<small>Birden fazla seçebilirsin</small><input id="gallery" type="file" accept="image/*" multiple hidden></label>
+  <button id="resume" class="btn resume" hidden></button>
+  <button id="wipe" class="link danger" hidden>Kayıtlı taramayı sil</button>
+  <p class="note">Görüntüler hiçbir sunucuya gönderilmez. Yarım kalan tarama yalnızca bu telefonda saklanır; işin bitince <b>Bitir ve sil</b> de.</p>
+  <p class="version">Sürüm 7.0</p>
 </section>
 
 <section id="editor" class="screen">
-  <div class="editor-head">
-    <button id="backBtn" class="text-btn">‹ Geri</button>
-    <div class="title-wrap"><b>Sayfaları Düzenle</b><span id="pageCount">0 sayfa</span></div>
-    <button id="addMore" class="text-btn add-small">＋ Sayfa</button>
-  </div>
-  <p class="section-note">Sayfaları sürükleyerek sıralayabilirsin.</p>
-  <div id="pageGrid" class="page-grid" aria-label="Taranan sayfalar"></div>
-  <div class="editor-bottom">
-    <button id="addAnother" class="secondary">＋ Sayfa ekle</button>
-    <button id="makePdf" class="primary">▣ PDF oluştur</button>
-  </div>
-  <div class="pdf-preview-panel">
-    <div class="preview-title"><b>PDF ön izlemesi</b><span>Sayfa sırasını buradan da değiştirebilirsin</span></div>
-    <div id="thumbs" class="thumbs" aria-label="PDF sayfa önizlemeleri"></div>
-  </div>
-  <p class="fineprint">Sayfa kartındaki ⋯ menüsünden filtreleme ve kırpma ayarlarına ulaşabilirsin. Görüntüler cihazında işlenir; sunucuya yüklenmez.</p>
-</section>
-
-<section id="filterScreen" class="screen dark-screen">
-  <div class="sub-head"><button id="filterCancel" class="sub-link">İptal</button><b>Filtre</b><button id="filterApply" class="sub-link">Uygula</button></div>
-  <div class="filter-preview"><img id="filterPreview" alt="Filtre ön izlemesi"></div>
-  <label class="apply-all"><span>Tüm sayfalara uygula</span><input id="applyAllFilters" type="checkbox"><i></i></label>
-  <div id="filterOptions" class="filter-options">
-    <button class="filter-option active" data-filter="original"><span class="filter-swatch"></span>Orijinal</button>
-    <button class="filter-option" data-filter="color"><span class="filter-swatch color-swatch"></span>Renkli</button>
-    <button class="filter-option" data-filter="gray"><span class="filter-swatch gray-swatch"></span>Gri Ton</button>
-    <button class="filter-option" data-filter="bw"><span class="filter-swatch bw-swatch"></span>Siyah-Beyaz</button>
-    <button class="filter-option" data-filter="auto"><span class="filter-swatch auto-swatch"></span>Belge</button>
+  <header><button id="toHome" class="link">‹ Ana ekran</button><b id="count"></b><button id="clearAll" class="link danger">Tümünü sil</button></header>
+  <div id="list"></div>
+  <div class="bottom">
+    <label class="btn small">＋ Sayfa ekle<input class="camera" type="file" accept="image/*" capture="environment" hidden></label>
+    <button id="makePdf" class="btn small primary">PDF oluştur</button>
   </div>
 </section>
 
-<section id="cropScreen" class="screen dark-screen">
-  <div class="sub-head"><button id="cropCancel" class="sub-link">‹</button><b>Kırp / Köşeleri Ayarla</b><button id="cropApply" class="sub-link">Uygula</button></div>
-  <div id="cropStage" class="crop-stage"><canvas id="previewCanvas"></canvas><div id="loadingOverlay" class="loading-overlay hidden">Belge işleniyor…</div></div>
-  <div class="crop-tools">
-    <button id="autoDetect" class="crop-tool"><span>✧</span>Otomatik</button>
-    <button id="rotatePage" class="crop-tool"><span>↻</span>Döndür</button>
-    <button id="resetCorners" class="crop-tool"><span>↶</span>Sıfırla</button>
-    <button id="ratioPage" class="crop-tool"><span>□</span>Oran</button>
+<section id="crop" class="screen dark">
+  <header><button id="cropCancel" class="link">İptal</button><b>Köşeler</b><button id="cropOk" class="link">Uygula</button></header>
+  <div id="stage"><canvas id="cropCanvas"></canvas></div>
+  <div class="tools"><button id="cropAuto">Otomatik</button><button id="cropRotate">↻ Döndür</button><button id="cropFull">Tüm fotoğraf</button></div>
+</section>
+
+<section id="filter" class="screen dark">
+  <header><button id="filterCancel" class="link">İptal</button><b>Filtre</b><button id="filterOk" class="link">Uygula</button></header>
+  <div class="preview"><img id="filterImg" alt="Filtre ön izlemesi"></div>
+  <label class="check"><input id="filterAll" type="checkbox"> Tüm sayfalara uygula</label>
+  <div id="filters" class="tools">
+    <button data-f="doc">Belge</button><button data-f="orig">Orijinal</button><button data-f="color">Renkli</button><button data-f="gray">Gri</button><button data-f="bw">S/B</button>
   </div>
-  <div id="detectStatus" class="crop-status"></div>
 </section>
 
 <section id="done" class="screen">
-  <div class="done-icon">✓</div><h2>PDF hazır</h2><p id="pdfInfo">Belgen oluşturuldu.</p>
-  <button id="sharePdf" class="primary action">PDF'yi paylaş / Mail gönder</button>
-  <button id="downloadPdf" class="secondary action">PDF'yi indir</button>
-  <button id="newDoc" class="text-btn">Yeni belge tara</button>
+  <header><button id="backEdit" class="link">‹ Düzenle</button><b>PDF hazır</b><span></span></header>
+  <p id="info" class="note"></p>
+  <label class="field">Dosya adı<input id="name" type="text" autocomplete="off" autocorrect="off" spellcheck="false"></label>
+  <button id="share" class="btn primary">Kaydet veya paylaş<small>Dosyalar, Mail, AirDrop</small></button>
+  <button id="finish" class="btn">Bitir ve sil<small>Taramayı bu telefondan temizler</small></button>
 </section>
 </main>
-<div id="toast" role="status"></div>
-<script async src="https://docs.opencv.org/4.x/opencv.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<div id="busy" hidden><div>İşleniyor…</div></div>
+<div id="toast" role="status" hidden></div>
+<script src="scan.js"></script>
+<script src="pdf.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
