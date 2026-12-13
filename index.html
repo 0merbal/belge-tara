@@ -18,42 +18,58 @@
 <body>
 <main>
 <section id="home" class="screen active">
-  <header><h1>Belge Tara</h1><span class="badge">● Cihazında işlenir</span></header>
+  <header class="home-head"><div><h1>Belge Tara</h1><p>Belgelerini kolayca PDF'ye dönüştür</p></div><span class="badge">● Cihazında işlenir</span></header>
   <label class="btn primary">＋ Belge tara<small>Kamerayla sayfa sayfa</small><input class="camera" type="file" accept="image/*" capture="environment" hidden></label>
-  <button id="idStart" class="btn">▭ Kimlik tara<small>Ön ve arka yüz tek A4'te, gerçek boyutta</small></button>
-  <label class="btn">▣ Fotoğraflardan seç<small>Birden fazla seçebilirsin</small><input id="gallery" type="file" accept="image/*" multiple hidden></label>
+  <button id="idStart" class="btn">▭ Kimlik tara<small>Ön ve arka yüzü aynı A4'e, gerçek ölçüye yakın yerleştir</small></button>
+  <label class="btn">▣ Fotoğraflardan seç<small>Birden fazla görüntü seçebilirsin</small><input id="gallery" type="file" accept="image/*" multiple hidden></label>
   <button id="resume" class="btn resume" hidden></button>
   <button id="wipe" class="link danger" hidden>Kayıtlı taramayı sil</button>
-  <p class="note">Görüntüler hiçbir sunucuya gönderilmez. Yarım kalan tarama yalnızca bu telefonda saklanır; işin bitince <b>Bitir ve sil</b> de.</p>
-  <p class="version">Sürüm 7.0</p>
+  <p class="note">Görüntüler tarayıcıda, bu cihazda işlenir. Yarım kalan çalışma bu telefonda taslak olarak saklanır. Hassas evrakları kullanmadan önce PDF'yi kontrol et.</p>
+  <p class="version">Sürüm 8.0</p>
 </section>
 
-<section id="editor" class="screen">
-  <header><button id="toHome" class="link">‹ Ana ekran</button><b id="count"></b><button id="clearAll" class="link danger">Tümünü sil</button></header>
-  <div id="list"></div>
-  <div class="bottom">
-    <label class="btn small">＋ Sayfa ekle<input class="camera" type="file" accept="image/*" capture="environment" hidden></label>
-    <button id="makePdf" class="btn small primary">PDF oluştur</button>
+<section id="editor" class="screen editor-screen">
+  <header class="editor-head">
+    <button id="toHome" class="link">‹ Ana ekran</button>
+    <div class="editor-title"><b>Sayfaları Düzenle</b><span id="count">0 sayfa</span></div>
+    <button id="clearAll" class="link danger">Tümünü sil</button>
+  </header>
+  <p class="section-note">Sayfaları sağa-sola kaydır. Her karttan kırp, filtrele veya sil.</p>
+  <div id="list" class="page-rail" aria-label="Taranan sayfalar"></div>
+  <div class="editor-controls">
+    <button id="scanIdBack" class="btn id-back" hidden>＋ Kimliğin arka yüzünü tara</button>
+    <div class="bottom-actions">
+      <label class="btn small">＋ Sayfa ekle<input class="camera" type="file" accept="image/*" capture="environment" hidden></label>
+      <button id="makePdf" class="btn small primary">▣ PDF oluştur</button>
+    </div>
   </div>
+  <section class="pdf-preview-panel" aria-label="PDF ön izlemesi">
+    <div class="preview-title"><b>PDF ön izlemesi</b><span>Alttaki tutamaçtan sürükleyerek sırala</span></div>
+    <div id="thumbs" class="thumb-rail"></div>
+  </section>
+  <p class="editor-footnote">Sayfa sırası PDF'ye aynı şekilde aktarılır. Kimlik sayfalarında kenarlar doğrulanmadan gerçek ölçüde PDF oluşturulmaz.</p>
 </section>
 
-<section id="crop" class="screen dark">
-  <header><button id="cropCancel" class="link">İptal</button><b>Köşeler</b><button id="cropOk" class="link">Uygula</button></header>
-  <div id="stage"><canvas id="cropCanvas"></canvas></div>
-  <div class="tools"><button id="cropAuto">Otomatik</button><button id="cropRotate">↻ Döndür</button><button id="cropFull">Tüm fotoğraf</button></div>
+<section id="crop" class="screen dark crop-screen">
+  <header><button id="cropCancel" class="link">İptal</button><b>Kırp / Köşeleri Ayarla</b><button id="cropOk" class="link">Uygula</button></header>
+  <div class="crop-hint">Mavi noktaları sürükleyerek belgenin dört köşesini belirle.</div>
+  <div id="stage"><canvas id="baseCanvas"></canvas><canvas id="cropCanvas"></canvas></div>
+  <div id="cropStatus" class="crop-status"></div>
+  <div class="tools crop-tools"><button id="cropAuto">✧ Otomatik</button><button id="cropRotate">↻ Döndür</button><button id="cropFull">Sıfırla</button><button id="cropRatio">Oran</button></div>
 </section>
 
-<section id="filter" class="screen dark">
+<section id="filter" class="screen dark filter-screen">
   <header><button id="filterCancel" class="link">İptal</button><b>Filtre</b><button id="filterOk" class="link">Uygula</button></header>
-  <div class="preview"><img id="filterImg" alt="Filtre ön izlemesi"></div>
+  <div class="filter-preview"><img id="filterImg" alt="Filtre ön izlemesi"></div>
   <label class="check"><input id="filterAll" type="checkbox"> Tüm sayfalara uygula</label>
   <div id="filters" class="tools">
-    <button data-f="doc">Belge</button><button data-f="orig">Orijinal</button><button data-f="color">Renkli</button><button data-f="gray">Gri</button><button data-f="bw">S/B</button>
+    <button data-f="orig">Orijinal</button><button data-f="color">Renkli</button><button data-f="gray">Gri Ton</button><button data-f="bw">Siyah-Beyaz</button><button data-f="doc">Belge</button>
   </div>
 </section>
 
-<section id="done" class="screen">
+<section id="done" class="screen done-screen">
   <header><button id="backEdit" class="link">‹ Düzenle</button><b>PDF hazır</b><span></span></header>
+  <div class="done-icon">✓</div>
   <p id="info" class="note"></p>
   <label class="field">Dosya adı<input id="name" type="text" autocomplete="off" autocorrect="off" spellcheck="false"></label>
   <button id="share" class="btn primary">Kaydet veya paylaş<small>Dosyalar, Mail, AirDrop</small></button>

@@ -35,8 +35,9 @@ const Scan = (() => {
   }
 
   /* ---- Köşe algılama: kenar haritası + Hough çizgileri + en iyi dörtgen ---- */
-  function detect(img) {
-    const sc = Math.min(1, 480 / Math.max(img.width, img.height));
+  function detect(img, kind = 'page') {
+    const isId = kind === 'id';
+    const sc = Math.min(1, (isId ? 640 : 480) / Math.max(img.width, img.height));
     const c = canvas(img.width * sc, img.height * sc), x = ctxOf(c);
     x.imageSmoothingQuality = 'high';
     x.drawImage(img, 0, 0, c.width, c.height);
@@ -81,7 +82,7 @@ const Scan = (() => {
         acc[t * NR + Math.round(X * cos[t] + y * sin[t]) + diag]++;
       }
     }
-    const peaks = [], minVotes = Math.min(w, h) * .18;
+    const peaks = [], minVotes = Math.max(10, Math.min(w, h) * (isId ? .075 : .18));
     for (let i = 0; i < acc.length; i++) if (acc[i] >= minVotes) peaks.push(i);
     peaks.sort((a, b) => acc[b] - acc[a]);
     const hor = [], ver = [];
@@ -117,28 +118,39 @@ const Scan = (() => {
     const midX = l => (l.r - sin[l.t] * h / 2) / cos[l.t];
     hor.sort((a, b) => midY(a) - midY(b)); ver.sort((a, b) => midX(a) - midX(b));
     for (let a = 0; a < hor.length; a++) for (let b = a + 1; b < hor.length; b++) {
-      if (midY(hor[b]) - midY(hor[a]) < h * .12) continue;
+      if (midY(hor[b]) - midY(hor[a]) < h * (isId ? .055 : .12)) continue;
       for (let e = 0; e < ver.length; e++) for (let f = e + 1; f < ver.length; f++) {
-        if (midX(ver[f]) - midX(ver[e]) < w * .12) continue;
+        if (midX(ver[f]) - midX(ver[e]) < w * (isId ? .055 : .12)) continue;
         const q = [cross(hor[a], ver[e]), cross(hor[a], ver[f]), cross(hor[b], ver[f]), cross(hor[b], ver[e])];
         if (q.some(p => !p || p.x < -w * .03 || p.y < -h * .03 || p.x > w * 1.03 || p.y > h * 1.03)) continue;
         let area = 0;
         for (let i = 0; i < 4; i++) { const p = q[i], n = q[(i + 1) % 4]; area += p.x * n.y - n.x * p.y; }
         area = Math.abs(area) / 2 / (w * h);
-        if (area < .08) continue;
+        if (area < (isId ? .012 : .08)) continue;
         const s = [0, 1, 2, 3].map(i => support(q[i], q[(i + 1) % 4]));
         const min = Math.min(...s), avg = (s[0] + s[1] + s[2] + s[3]) / 4;
         if (min < .35 || avg < .55) continue;
-        const score = Math.pow(avg, 3) * (.5 + min) * Math.sqrt(area);
+        let score = Math.pow(avg, 3) * (.5 + min) * Math.sqrt(area);
+        if (isId) {
+          const top = Math.hypot(q[1].x - q[0].x, q[1].y - q[0].y);
+          const bottom = Math.hypot(q[2].x - q[3].x, q[2].y - q[3].y);
+          const left = Math.hypot(q[3].x - q[0].x, q[3].y - q[0].y);
+          const right = Math.hypot(q[2].x - q[1].x, q[2].y - q[1].y);
+          const ratio = ((top + bottom) / 2) / Math.max(1, (left + right) / 2);
+          const longRatio = Math.max(ratio, 1 / Math.max(.01, ratio));
+          const ratioFit = Math.exp(-Math.abs(Math.log(longRatio / 1.586)) * 1.35);
+          score *= .48 + .52 * ratioFit;
+        }
         if (!best || score > best.score) best = { q, score };
       }
     }
     }
     if (!best) return null;
-    // Zeminden ince bir şerit kalmasın diye köşeleri merkeze doğru hafifçe çek
+    // Kenar içeri doğru çok az alınır; küçük kimlik kartlarında aşırı kırpmadan kaçın.
     const mx = best.q.reduce((s, p) => s + p.x, 0) / 4, my = best.q.reduce((s, p) => s + p.y, 0) / 4;
+    const inset = isId ? 0.7 : 1.4;
     return best.q.map(p => {
-      const len = Math.hypot(p.x - mx, p.y - my), k = Math.max(0, len - 2.2) / len;
+      const len = Math.hypot(p.x - mx, p.y - my), k = len > 0 ? Math.max(0, len - inset) / len : 0;
       return { x: Math.min(1, Math.max(0, (mx + (p.x - mx) * k) / w)), y: Math.min(1, Math.max(0, (my + (p.y - my) * k) / h)) };
     });
   }
@@ -150,6 +162,7 @@ const Scan = (() => {
       let p = i;
       for (let r = i + 1; r < n; r++) if (Math.abs(A[r][i]) > Math.abs(A[p][i])) p = r;
       [A[i], A[p]] = [A[p], A[i]]; [b[i], b[p]] = [b[p], b[i]];
+      if (Math.abs(A[i][i]) < 1e-10) throw new Error('Perspektif düzeltme hesaplanamadı.');
       for (let r = i + 1; r < n; r++) {
         const f = A[r][i] / A[i][i];
         for (let k = i; k < n; k++) A[r][k] -= f * A[i][k];
@@ -165,6 +178,14 @@ const Scan = (() => {
     return x;
   }
   function warp(img, corners, maxSide = 2200) {
+    if (!Array.isArray(corners) || corners.length !== 4 || corners.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y) || p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1)) throw new Error('Geçersiz kırpma köşeleri.');
+    let sign = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = corners[i], b = corners[(i + 1) % 4], c = corners[(i + 2) % 4];
+      const cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+      if (Math.abs(cross) < .0005 || (sign && Math.sign(cross) !== sign)) throw new Error('Köşeler kesişiyor; lütfen dört köşeyi düzelt.');
+      sign = Math.sign(cross);
+    }
     const W = img.width, H = img.height;
     const p = corners.map(c => ({ x: c.x * (W - 1), y: c.y * (H - 1) }));
     const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -177,6 +198,7 @@ const Scan = (() => {
       A.push([0, 0, 0, u, v, 1, -u * p[i].y, -v * p[i].y]); b.push(p[i].y);
     });
     const m = solve(A, b);
+    if (m.some(v => !Number.isFinite(v))) throw new Error('Perspektif dönüşümü geçersiz.');
     const sc = canvas(W, H), sx = ctxOf(sc);
     sx.drawImage(img, 0, 0);
     const s = sx.getImageData(0, 0, W, H).data;
