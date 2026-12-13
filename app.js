@@ -100,7 +100,10 @@ async function addFiles(files, kind = 'page', idGroup = null) {
           idGroup: kind === 'id' ? idGroup : null
         };
         await render(p);
-        pages.push(p); activeIndex = pages.length - 1;
+        // Kimliğin ikinci yüzü eşinin hemen arkasına girsin ki aynı A4'e düşsün
+        const mate = idGroup ? pages.findIndex(q => q.idGroup === idGroup) : -1;
+        const pos = mate >= 0 ? mate + 1 : pages.length;
+        pages.splice(pos, 0, p); activeIndex = pos;
       } catch (e) { console.error(e); failures++; }
     }
     await save();
@@ -111,7 +114,7 @@ async function addFiles(files, kind = 'page', idGroup = null) {
   if (pages.length) show('editor');
   if (kind === 'id' && idGroup) {
     const count = pages.filter(p => p.kind === 'id' && p.idGroup === idGroup).length;
-    if (count === 1) { pendingIdGroup = idGroup; $('#scanIdBack').hidden = false; toast('Ön yüz eklendi. Arka yüzü de çekmek için “Kimliğin arka yüzünü tara” düğmesine bas.'); }
+    if (count === 1) { pendingIdGroup = idGroup; $('#scanIdBack').hidden = false; toast('Ön yüz eklendi. Arka yüz için “Kimliğin diğer yüzünü tara” düğmesine bas.'); }
     else { pendingIdGroup = null; $('#scanIdBack').hidden = true; }
   }
 }
@@ -158,8 +161,11 @@ function refresh() {
   });
   $('#count').textContent = `${pages.length} sayfa`;
   $('#resume').hidden = $('#wipe').hidden = !pages.length;
-  $('#resume').textContent = `↩ Taramaya devam et (${pages.length} sayfa)`;
-  if (!pendingIdGroup) $('#scanIdBack').hidden = true;
+  $('#resumeInfo').textContent = `Yarım kalan ${pages.length} sayfa`;
+  // Tek yüzü kalan kimlik varsa (silme sonrası dahil) diğer yüz düğmesini göster
+  const single = [...pages].reverse().find(p => p.kind === 'id' && pages.filter(q => q.idGroup === p.idGroup).length === 1);
+  pendingIdGroup = single ? single.idGroup : null;
+  $('#scanIdBack').hidden = !single;
   requestAnimationFrame(scrollActiveIntoView);
 }
 function scrollActiveIntoView() {
@@ -340,7 +346,9 @@ $('#cropRatio').onclick = () => {
   if (!edit) return;
   edit.ratioMode = (edit.ratioMode + 1) % 3;
   const p = pages[edit.i], W = edit.img.width, H = edit.img.height;
-  const ratio = edit.ratioMode === 1 ? (W >= H ? 210 / 297 : 297 / 210) : edit.ratioMode === 2 ? (W >= H ? 1.586 : 1 / 1.586) : null;
+  // Oran ekranda görünen yöne göre: A4 dikey, kimlik yatay (90° döndürülmüşse tersi)
+  let ratio = edit.ratioMode === 1 ? 210 / 297 : edit.ratioMode === 2 ? 1.586 : null;
+  if (ratio && edit.turn % 2) ratio = 1 / ratio;
   edit.corners = ratio ? centeredCorners(W, H, ratio) : copy(FULL);
   edit.changed = true; paintCrop();
   $('#cropStatus').textContent = ['Serbest alan', 'A4 oranı', 'Kimlik kartı oranı'][edit.ratioMode] + ' uygulandı; köşeleri kontrol et.';

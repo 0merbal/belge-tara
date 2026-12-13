@@ -1,5 +1,5 @@
 /* Network-first cache: yeni sürüm yayınlandığında eski kodu tutmamaya çalışır. */
-const CACHE = 'belge-tara-v8';
+const CACHE = 'belge-tara-v8.1';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './scan.js', './pdf.js', './manifest.webmanifest', './icon-180.png', './icon-512.png'];
 self.addEventListener('install', e => {
   self.skipWaiting();
