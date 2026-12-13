@@ -2,6 +2,14 @@
 const $ = s => document.querySelector(s);
 const FULL = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
 const copy = c => c.map(p => ({ x: p.x, y: p.y }));
+// Köşe bulunamazsa: her kenardan %3,5 içeride (alanın yaklaşık %86'sı), elle ayarlanabilir çerçeve
+const INSET = .035;
+const DEFAULT_QUAD = [{ x: INSET, y: INSET }, { x: 1 - INSET, y: INSET }, { x: 1 - INSET, y: 1 - INSET }, { x: INSET, y: 1 - INSET }];
+const MAX_SOURCE = 3200, MAX_OUTPUT = 2600;   // uzun kenar, piksel
+function findCorners(img, kind) {
+  try { const q = Scan.detect(img, kind); return q && validQuad(q) ? q : null; }
+  catch (e) { console.warn('Köşe algılama:', e); return null; }
+}
 let pages = [], pdfBlob = null, pdfAuto = '', activeIndex = 0;
 let edit = null, fil = null, filterPreviewUrl = null;
 let thumbDrag = null, cropPaintFrame = 0, idInput = null, pendingIdGroup = null, idGroupCounter = 0;
@@ -72,7 +80,7 @@ async function save() {
 async function render(p) {
   if (!validQuad(p.corners)) throw new Error('Kırpma köşeleri geçerli bir dörtgen oluşturmuyor.');
   const src = await loadImg(p.source);
-  const flat = Scan.rotate(Scan.warp(src, p.corners, 2400), p.turn || 0);
+  const flat = Scan.rotate(Scan.warp(src, p.corners, MAX_OUTPUT), p.turn || 0);
   const out = Scan.filter(flat, p.filter || 'doc');
   p.output = await toJpeg(out, p.kind === 'id' ? .94 : .92);
   p.w = out.width; p.h = out.height;
@@ -87,14 +95,14 @@ async function addFiles(files, kind = 'page', idGroup = null) {
     for (const f of picked) {
       try {
         const img = await loadImg(f);
-        const k = Math.min(1, 2600 / Math.max(img.width, img.height));
+        const k = Math.min(1, MAX_SOURCE / Math.max(img.width, img.height));
         const c = Scan.canvas(img.width * k, img.height * k);
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        const found = Scan.detect(c, kind);
+        const found = findCorners(c, kind);
         if (!found) missed++;
         const source = await toJpeg(c, kind === 'id' ? .95 : .92);
         const p = {
-          source, corners: found || copy(FULL), turn: 0,
+          source, corners: found || copy(DEFAULT_QUAD), turn: 0,
           filter: kind === 'id' ? 'color' : 'doc', kind,
           detected: !!found, cropConfirmed: kind !== 'id',
           idGroup: kind === 'id' ? idGroup : null
@@ -201,59 +209,100 @@ async function reorder(from, to) {
   const selected = pages[activeIndex];
   const [item] = pages.splice(from, 1); pages.splice(to, 0, item);
   activeIndex = pages.indexOf(selected);
-  await save(); refresh();
+  pdfBlob = null; await save(); refresh();
 }
 async function move(i, d) { await reorder(i, i + d); }
+let undoItems = null, undoTimer = 0;
+function hideUndo() { clearTimeout(undoTimer); undoItems = null; $('#undo').hidden = true; }
+function offerUndo(items, label) {
+  hideUndo(); $('#toast').hidden = true;
+  undoItems = items; $('#undoText').textContent = label; $('#undo').hidden = false;
+  undoTimer = setTimeout(hideUndo, 10000);
+}
+async function undoDelete() {
+  if (!undoItems) return;
+  const items = undoItems; hideUndo(); pdfBlob = null;
+  for (const { page, index } of items) {
+    page.url = URL.createObjectURL(page.output);
+    pages.splice(Math.min(index, pages.length), 0, page);
+  }
+  activeIndex = Math.min(items[0].index, pages.length - 1);
+  await save(); refresh(); show('editor');
+}
 async function remove(i) {
   if (!pages[i] || !confirm(`${i + 1}. sayfa silinsin mi?`)) return;
-  const selected = pages[activeIndex];
-  if (pages[i].url) URL.revokeObjectURL(pages[i].url);
-  pages.splice(i, 1); activeIndex = pages.indexOf(selected);
-  if (activeIndex < 0) activeIndex = Math.min(i, pages.length - 1);
+  const selected = pages[activeIndex], page = pages[i];
+  if (page.url) URL.revokeObjectURL(page.url);
+  pages.splice(i, 1); activeIndex = pages.indexOf(selected); pdfBlob = null;
+  if (activeIndex < 0) activeIndex = Math.max(0, Math.min(i, pages.length - 1));
+  offerUndo([{ page, index: i }], 'Sayfa silindi.');
   await save(); refresh();
   if (!pages.length) show('home');
 }
 async function clearAll() {
+  hideUndo();
   pages.forEach(p => { if (p.url) URL.revokeObjectURL(p.url); });
   pages = []; activeIndex = 0; pdfBlob = null; pendingIdGroup = null;
   if ($('#name')) $('#name').value = '';
   $('#scanIdBack').hidden = true;
   await save(); refresh(); show('home');
 }
-let thumbDragSuppressClick = false;
+async function deleteAll() {
+  if (!pages.length || !confirm('Tüm sayfalar bu telefondan silinsin mi?')) return;
+  const items = pages.map((page, index) => ({ page, index }));
+  await clearAll();
+  offerUndo(items, 'Tüm sayfalar silindi.');
+}
 function startThumbDrag(e) {
-  if (e.button !== undefined && e.button !== 0) return;
+  if (thumbDrag || (e.button !== undefined && e.button !== 0)) return;
   e.preventDefault();
   const card = e.currentTarget.closest('.pdf-thumb');
   if (!card) return;
-  thumbDrag = { from: Number(card.dataset.index), to: Number(card.dataset.index), card, pointerId: e.pointerId };
+  const from = Number(card.dataset.index);
+  thumbDrag = { from, to: from, card, pointerId: e.pointerId, x: e.clientX, y: e.clientY, frame: 0 };
   card.classList.add('dragging');
   try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
   document.addEventListener('pointermove', onThumbDragMove, { passive: false });
-  document.addEventListener('pointerup', onThumbDragEnd, { once: true });
-  document.addEventListener('pointercancel', onThumbDragEnd, { once: true });
+  document.addEventListener('pointerup', onThumbDragEnd);
+  document.addEventListener('pointercancel', onThumbDragEnd);
+  document.addEventListener('touchmove', blockScroll, { passive: false });
+  thumbDrag.frame = requestAnimationFrame(dragTick);
 }
+const blockScroll = e => e.preventDefault();
 function onThumbDragMove(e) {
-  if (!thumbDrag) return;
+  if (!thumbDrag || e.pointerId !== thumbDrag.pointerId) return;
   e.preventDefault();
-  const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.pdf-thumb');
-  document.querySelectorAll('.pdf-thumb').forEach(x => x.classList.remove('drag-target'));
-  if (over) { thumbDrag.to = Number(over.dataset.index); over.classList.add('drag-target'); }
+  thumbDrag.x = e.clientX; thumbDrag.y = e.clientY;
 }
-async function onThumbDragEnd() {
-  document.removeEventListener('pointermove', onThumbDragMove);
+/* Parmak şeridin kenarındayken şerit kendiliğinden kayar */
+function dragTick() {
   if (!thumbDrag) return;
-  const d = thumbDrag; d.card.classList.remove('dragging');
-  document.querySelectorAll('.pdf-thumb').forEach(x => x.classList.remove('drag-target'));
-  thumbDrag = null; thumbDragSuppressClick = true; setTimeout(() => thumbDragSuppressClick = false, 250);
-  await reorder(d.from, d.to);
+  const rail = $('#thumbs'), r = rail.getBoundingClientRect(), { x } = thumbDrag;
+  if (x < r.left + 40) rail.scrollLeft -= 7;
+  else if (x > r.right - 40) rail.scrollLeft += 7;
+  const over = document.elementFromPoint(Math.min(r.right - 4, Math.max(r.left + 4, x)), r.top + r.height / 2)?.closest('.pdf-thumb');
+  document.querySelectorAll('.pdf-thumb').forEach(t => t.classList.toggle('drag-target', t === over && t !== thumbDrag.card));
+  if (over) thumbDrag.to = Number(over.dataset.index);
+  thumbDrag.frame = requestAnimationFrame(dragTick);
+}
+async function onThumbDragEnd(e) {
+  if (!thumbDrag || e.pointerId !== thumbDrag.pointerId) return;
+  const d = thumbDrag; thumbDrag = null;
+  cancelAnimationFrame(d.frame);
+  document.removeEventListener('pointermove', onThumbDragMove);
+  document.removeEventListener('pointerup', onThumbDragEnd);
+  document.removeEventListener('pointercancel', onThumbDragEnd);
+  document.removeEventListener('touchmove', blockScroll);
+  d.card.classList.remove('dragging');
+  document.querySelectorAll('.pdf-thumb').forEach(t => t.classList.remove('drag-target'));
+  if (e.type === 'pointerup') await reorder(d.from, d.to);   // iptal olan dokunuş sırayı değiştirmez
 }
 
 /* ---------- otomatik yeniden algılama ---------- */
 async function redetect(i) {
   const p = pages[i]; if (!p) return;
   await busy(async () => {
-    const src = await loadImg(p.source), found = Scan.detect(src, p.kind);
+    const src = await loadImg(p.source), found = findCorners(src, p.kind);
     if (!found) { toast(p.kind === 'id' ? 'Kimlik köşeleri bulunamadı. Elle düzeltme gerekli.' : 'Belge köşeleri bulunamadı. Elle düzeltmeyi dene.'); return; }
     const next = { ...p, corners: found, detected: true, cropConfirmed: p.kind !== 'id', url: null };
     await render(next);
@@ -338,9 +387,9 @@ $('#cropRotate').onclick = () => { if (!edit) return; edit.turn = (edit.turn + 1
 $('#cropFull').onclick = () => { if (!edit) return; edit.corners = copy(FULL); edit.changed = true; paintCrop(); };
 $('#cropAuto').onclick = () => busy(async () => {
   if (!edit) return;
-  const p = pages[edit.i], f = Scan.detect(edit.img, p.kind);
-  if (f && validQuad(f)) { edit.corners = f; edit.changed = true; paintCrop(); $('#cropStatus').textContent = 'Köşeler yeniden algılandı. Kontrol edip uygula.'; }
-  else { $('#cropStatus').textContent = 'Otomatik algılama bulamadı. Mavi noktaları elle ayarla.'; toast('Köşeler bulunamadı; elle ayarlayabilirsin.'); }
+  const p = pages[edit.i], f = findCorners(edit.img, p.kind);
+  if (f) { edit.corners = f; edit.changed = true; paintCrop(); $('#cropStatus').textContent = 'Köşeler yeniden algılandı. Kontrol edip uygula.'; }
+  else { edit.corners = copy(DEFAULT_QUAD); paintCrop(); $('#cropStatus').textContent = 'Otomatik algılama bulamadı. Mavi noktaları elle ayarla.'; toast('Köşeler bulunamadı; elle ayarlayabilirsin.'); }
 });
 $('#cropRatio').onclick = () => {
   if (!edit) return;
@@ -472,7 +521,8 @@ $('#scanIdBack').onclick = () => { if (!pendingIdGroup) { toast('Ön yüzü olma
 $('#resume').onclick = () => show('editor');
 $('#toHome').onclick = () => show('home');
 $('#backEdit').onclick = () => show('editor');
-$('#wipe').onclick = $('#clearAll').onclick = () => { if (confirm('Tüm sayfalar bu telefondan silinsin mi?')) clearAll(); };
+$('#wipe').onclick = $('#clearAll').onclick = deleteAll;
+$('#undoBtn').onclick = undoDelete;
 $('#finish').onclick = () => { if (confirm('PDF’yi kaydettin mi? Tarama bu telefondan silinecek.')) clearAll(); };
 
 /* ---------- taslak yükleme ---------- */
@@ -502,4 +552,12 @@ $('#finish').onclick = () => { if (confirm('PDF’yi kaydettin mi? Tarama bu tel
   refresh();
 })();
 
-if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(err => console.warn('Service worker:', err)));
+if ('serviceWorker' in navigator) {
+  const hadWorker = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadWorker) toast('Yeni sürüm indirildi. Uygulamayı kapatıp açınca geçerli olur.');
+  });
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+    .then(reg => document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); }))
+    .catch(err => console.warn('Service worker:', err)));
+}

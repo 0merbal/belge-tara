@@ -10,7 +10,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Belge Tara">
-<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="styles.css">
 <title>Belge Tara</title>
@@ -24,7 +26,7 @@
   <label class="home-row"><i class="tile t-blue"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg></i><span class="txt"><b>Fotoğraflardan seç</b><small>Galeriden görüntü ekle</small></span><span class="go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span><input id="gallery" type="file" accept="image/*" multiple hidden></label>
   <button id="resume" class="home-row resume" hidden><i class="tile t-peach"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10"/></svg></i><span class="txt"><b>Taramaya devam et</b><small id="resumeInfo"></small></span><span class="go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span></button>
   <button id="wipe" class="link danger" hidden>Kayıtlı taramayı sil</button>
-  <p class="version">Görüntüler sunucuya gönderilmez · Sürüm 8.1</p>
+  <p class="version">Görüntüler sunucuya gönderilmez · Sürüm 8.2</p>
 </section>
 
 <section id="editor" class="screen editor-screen">
@@ -77,6 +79,7 @@
 </main>
 <div id="busy" hidden><div>İşleniyor…</div></div>
 <div id="toast" role="status" hidden></div>
+<div id="undo" role="status" hidden><span id="undoText"></span><button id="undoBtn" type="button">Geri al</button></div>
 <script src="scan.js"></script>
 <script src="pdf.js"></script>
 <script src="app.js"></script>

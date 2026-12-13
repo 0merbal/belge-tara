@@ -115,3 +115,8 @@ button:disabled{opacity:.35}
 #home .version{padding-top:12px;margin-bottom:0}
 .hero:active,.home-row:active{transform:scale(.985)}
 @media(max-height:760px){#home .home-head{margin:4px 0 12px}.hero{padding:16px}.hero i{width:46px;height:46px;margin-bottom:8px}.hero-btn{margin-top:11px;padding:10px}.home-row{padding:8px;margin-bottom:8px}.home-row .tile{width:44px;height:44px}}
+
+#undo{position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));max-width:440px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#4a3a34;color:#fff;border-radius:14px;padding:8px 8px 8px 16px;font-size:14px;z-index:25}
+#undo button{border:0;border-radius:10px;background:#f8e6dd;color:#8c503b;font-weight:700;padding:11px 16px}
+.drag-handle{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.pdf-thumb{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}

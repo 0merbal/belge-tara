@@ -1,4 +1,4 @@
-# Belge Tara 8.0
+# Belge Tara 8.2
 
 - Tamamı cihazda çalışan PWA; taranan görüntüler sunucuya yüklenmez.
 - Yatay kaydırılan sayfa kartları ve altta sabit yatay PDF sayfa şeridi.
@@ -10,3 +10,5 @@
 - IndexedDB taslağı yerel cihazda saklar. İş bitince "Bitir ve sil" ile temizlenebilir.
 
 Not: Algılama fotoğrafın netliğine, kontrasta ve belge çevresindeki zemine bağlıdır. Kimlik algılama her görüntüde kusursuz olamaz; elle düzeltme yedeği vardır. Gerçek iPhone/Safari, kamera, paylaşım ve yazdırma testleri ayrıca yapılmalıdır.
+
+Yeni sürüm yayınlarken `sw.js` içindeki `VERSION` değerini değiştirin.
